@@ -6,10 +6,28 @@ import { Skeleton } from "@/components/ui/skeleton";
 import {
   TrendingUp, TrendingDown, Minus, Globe, BarChart3, Newspaper,
   Download, ArrowUpRight, ArrowDownRight, DollarSign, Users, Landmark, Activity,
+  Eye,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import type { CountryMacro, Stock, NewsArticle, FinancialSummary, SentimentAggregate } from "@shared/schema";
+
+interface SmartMoneySignal {
+  filingDate: string;
+  tradeDate: string;
+  investorName: string;
+  investorTitle: string;
+  targetTicker: string;
+  targetCompany: string;
+  transactionType: string;
+  price: number;
+  quantity: number;
+  valueUsd: number;
+  ownershipChangePct: number;
+  totalOwned: number;
+  signalStrength: "high" | "medium" | "low";
+  source: string;
+}
 
 function formatNumber(n: number | null, suffix = ""): string {
   if (n === null || n === undefined) return "—";
@@ -209,6 +227,12 @@ export default function Dashboard() {
     queryFn: async () => (await apiRequest("GET", "/api/stocks")).json(),
   });
 
+  const { data: insiderSignals, isLoading: insiderLoading } = useQuery<SmartMoneySignal[]>({
+    queryKey: ["/api/insider/smart-money"],
+    queryFn: async () => (await apiRequest("GET", "/api/insider/smart-money")).json(),
+    staleTime: 60 * 60 * 1000, // 1h
+  });
+
   const currentMacro = macroData?.find(m => m.countryCode === selectedCountry);
   const currentCountry = countries?.find(c => c.code === selectedCountry);
   const filteredNews = (news || []).filter(a => newsFilter === "all" || a.category === newsFilter);
@@ -306,6 +330,7 @@ export default function Dashboard() {
               <TabsTrigger value="overview" className="text-xs gap-1.5"><BarChart3 className="w-3.5 h-3.5" />Bourse</TabsTrigger>
               <TabsTrigger value="news" className="text-xs gap-1.5"><Newspaper className="w-3.5 h-3.5" />Actualités</TabsTrigger>
               <TabsTrigger value="global" className="text-xs gap-1.5"><Globe className="w-3.5 h-3.5" />Classement mondial</TabsTrigger>
+              <TabsTrigger value="insiders" className="text-xs gap-1.5"><Eye className="w-3.5 h-3.5" />Smart Money</TabsTrigger>
             </TabsList>
 
             <TabsContent value="overview" className="space-y-4">
@@ -536,6 +561,88 @@ export default function Dashboard() {
           </Tabs>
         </main>
       </div>
+
+            {/* Tab: Smart Money Insiders */}
+            <TabsContent value="insiders" className="space-y-4">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h3 className="text-sm font-semibold">Smart Money — Investissements institutionnels</h3>
+                  <p className="text-xs text-muted-foreground mt-0.5">
+                    10%+ owners (SEC Form 4) · Signaux haute conviction uniquement · Source: OpenInsider + SEC EDGAR
+                  </p>
+                </div>
+                <div className="flex gap-2 text-xs">
+                  {["high", "medium", "low"].map(s => (
+                    <span key={s} className={`px-2 py-0.5 rounded-full font-medium ${
+                      s === "high" ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
+                      : s === "medium" ? "bg-amber-500/15 text-amber-600 dark:text-amber-400"
+                      : "bg-zinc-500/15 text-zinc-500"
+                    }`}>{s}</span>
+                  ))}
+                </div>
+              </div>
+
+              {insiderLoading ? (
+                <div className="space-y-3">{[1,2,3,4,5].map(i => <Skeleton key={i} className="h-16" />)}</div>
+              ) : !insiderSignals?.length ? (
+                <div className="text-center py-12 text-muted-foreground">
+                  <Eye className="w-8 h-8 mx-auto mb-3 opacity-30" />
+                  <p className="text-sm">Aucun signal détecté pour le moment.</p>
+                  <p className="text-xs mt-1">Les données sont rafraîchies toutes les heures.</p>
+                </div>
+              ) : (
+                <Card>
+                  <CardContent className="p-0">
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-sm">
+                        <thead>
+                          <tr className="border-b border-border bg-muted/30 text-xs text-muted-foreground">
+                            <th className="text-left py-2 px-3 font-medium">Signal</th>
+                            <th className="text-left py-2 px-3 font-medium">Investisseur</th>
+                            <th className="text-left py-2 px-3 font-medium">Cible</th>
+                            <th className="text-right py-2 px-3 font-medium">Valeur</th>
+                            <th className="text-right py-2 px-3 font-medium">ΔOwn%</th>
+                            <th className="text-right py-2 px-3 font-medium">Date</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {(insiderSignals || []).slice(0, 50).map((s, i) => (
+                            <tr key={i} className="border-b border-border/30 hover:bg-muted/50 transition-colors">
+                              <td className="py-2.5 px-3">
+                                <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+                                  s.signalStrength === "high" ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
+                                  : s.signalStrength === "medium" ? "bg-amber-500/15 text-amber-600 dark:text-amber-400"
+                                  : "bg-zinc-500/15 text-zinc-500"
+                                }`}>
+                                  {s.signalStrength.toUpperCase()}
+                                </span>
+                              </td>
+                              <td className="py-2.5 px-3">
+                                <div className="font-medium text-sm truncate max-w-[180px]">{s.investorName}</div>
+                                <div className="text-xs text-muted-foreground">{s.investorTitle}</div>
+                              </td>
+                              <td className="py-2.5 px-3">
+                                <div className="font-medium text-sm text-primary">{s.targetTicker}</div>
+                                <div className="text-xs text-muted-foreground truncate max-w-[160px]">{s.targetCompany}</div>
+                              </td>
+                              <td className="py-2.5 px-3 text-right tabular-nums text-sm">
+                                {s.valueUsd > 0 ? `$${(s.valueUsd / 1_000_000).toFixed(1)}M` : "—"}
+                              </td>
+                              <td className="py-2.5 px-3 text-right tabular-nums text-sm font-medium text-emerald-600 dark:text-emerald-400">
+                                {s.ownershipChangePct > 0 ? `+${s.ownershipChangePct.toFixed(0)}%` : "—"}
+                              </td>
+                              <td className="py-2.5 px-3 text-right text-xs text-muted-foreground">
+                                {s.tradeDate ? s.tradeDate.slice(0, 10) : s.filingDate.slice(0, 10)}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </CardContent>
+                </Card>
+              )}
+            </TabsContent>
 
       <footer className="shrink-0 border-t border-border px-4 py-2">
         <div className="flex items-center justify-between text-[10px] text-muted-foreground">

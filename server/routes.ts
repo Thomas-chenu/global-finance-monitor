@@ -9,6 +9,7 @@ import {
   getAllStocksRanked,
   getMLExportData,
 } from "./dataService.js";
+import { getSmartMoneySignals } from "./insiderService.js";
 import { COUNTRIES } from "./countries.js";
 
 export async function registerRoutes(httpServer: Server, app: Express): Promise<Server> {
@@ -67,6 +68,14 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
   app.get("/api/sentiment/:countryCode", async (req, res) => {
     try {
       res.json(await getSentimentAggregate(req.params.countryCode.toUpperCase()));
+    } catch (e: unknown) {
+      res.status(500).json({ error: (e as Error).message });
+    }
+  });
+
+  app.get("/api/insider/smart-money", async (_req, res) => {
+    try {
+      res.json(await getSmartMoneySignals());
     } catch (e: unknown) {
       res.status(500).json({ error: (e as Error).message });
     }
